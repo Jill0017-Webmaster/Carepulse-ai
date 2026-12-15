@@ -1,0 +1,8 @@
+.vercel
+backend/.env
+backend/__pycache__/
+backend/chroma_db/
+frontend/node_modules/
+frontend/dist/
+*.log
+.DS_Store

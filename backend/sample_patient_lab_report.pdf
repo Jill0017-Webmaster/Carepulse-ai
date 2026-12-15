@@ -1,0 +1,86 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 4800 >>
+stream
+BT /F1 9 Tf 40 750 Td (METROPOLIS CENTRAL DIAGNOSTIC & PATHOLOGY LABS) Tj ET
+BT /F1 9 Tf 40 737 Td (Accreditation: NABL & ISO 15189 Certified Healthcare Facility) Tj ET
+BT /F1 9 Tf 40 724 Td (Branch: Ring Road Centre, Surat, Gujarat - 395002) Tj ET
+BT /F1 9 Tf 40 711 Td () Tj ET
+BT /F1 9 Tf 40 698 Td (================================================================================) Tj ET
+BT /F1 9 Tf 40 685 Td (PATIENT CONFIDENTIAL DEMOGRAPHICS \(PROTECTED HEALTH INFORMATION - PHI\)) Tj ET
+BT /F1 9 Tf 40 672 Td (================================================================================) Tj ET
+BT /F1 9 Tf 40 659 Td (Patient Name     : Rajesh K. Sharma) Tj ET
+BT /F1 9 Tf 40 646 Td (Age / Gender     : 48 Yrs / Male) Tj ET
+BT /F1 9 Tf 40 633 Td (Date of Birth    : 18/06/1976) Tj ET
+BT /F1 9 Tf 40 620 Td (Phone Number     : +91 98251 84729) Tj ET
+BT /F1 9 Tf 40 607 Td (Email Address    : rajesh.sharma1976@gmail.com) Tj ET
+BT /F1 9 Tf 40 594 Td (Residential Addr : 504, Silver Crest Towers, Adajan Hazira Road, Surat, Gujarat 395009) Tj ET
+BT /F1 9 Tf 40 581 Td (Patient ID / MRN : MED-SRT-894210) Tj ET
+BT /F1 9 Tf 40 568 Td (Referring Doctor : Dr. Arvind Mehta, MD \(Internal Medicine\)) Tj ET
+BT /F1 9 Tf 40 555 Td (Date of Collection: 02/09/2026 07:30 AM) Tj ET
+BT /F1 9 Tf 40 542 Td (Date of Report   : 02/09/2026 04:15 PM) Tj ET
+BT /F1 9 Tf 40 529 Td () Tj ET
+BT /F1 9 Tf 40 516 Td (================================================================================) Tj ET
+BT /F1 9 Tf 40 503 Td (COMPREHENSIVE METABOLIC & BIOCHEMISTRY PROFILE) Tj ET
+BT /F1 9 Tf 40 490 Td (================================================================================) Tj ET
+BT /F1 9 Tf 40 477 Td (Test Description                 Observed Value   Units      Biological Reference Interval) Tj ET
+BT /F1 9 Tf 40 464 Td (--------------------------------------------------------------------------------) Tj ET
+BT /F1 9 Tf 40 451 Td (1. Fasting Blood Glucose \(FBS\)   142.5            mg/dL      70.0 - 99.0     [ALERT: HIGH]) Tj ET
+BT /F1 9 Tf 40 438 Td (   Method: Hexokinase / Enzymatic) Tj ET
+BT /F1 9 Tf 40 425 Td (   Clinical Note: Values between 100-125 indicate prediabetes; >= 126 suggests diabetes.) Tj ET
+BT /F1 9 Tf 40 412 Td () Tj ET
+BT /F1 9 Tf 40 399 Td (2. Glycated Hemoglobin \(HbA1c\)   7.4              %          4.0 - 5.6       [ALERT: HIGH]) Tj ET
+BT /F1 9 Tf 40 386 Td (   Method: HPLC) Tj ET
+BT /F1 9 Tf 40 373 Td (   Estimated Average Glucose     166              mg/dL) Tj ET
+BT /F1 9 Tf 40 360 Td () Tj ET
+BT /F1 9 Tf 40 347 Td (3. Total Hemoglobin \(Hb\)         10.5             g/dL       13.0 - 17.0     [ALERT: LOW]) Tj ET
+BT /F1 9 Tf 40 334 Td (   Method: Photometric Cyanmethemoglobin) Tj ET
+BT /F1 9 Tf 40 321 Td (   Clinical Note: Suggests mild microcytic hypochromic anemia. Recommend Ferritin study.) Tj ET
+BT /F1 9 Tf 40 308 Td () Tj ET
+BT /F1 9 Tf 40 295 Td (4. White Blood Cell Count \(WBC\)  7800             /cumm      4000 - 11000    [NORMAL]) Tj ET
+BT /F1 9 Tf 40 282 Td (   Method: Automated 5-Part Cell Counter) Tj ET
+BT /F1 9 Tf 40 269 Td () Tj ET
+BT /F1 9 Tf 40 256 Td (5. Platelet Count                2.4              lakhs/cumm 1.5 - 4.5       [NORMAL]) Tj ET
+BT /F1 9 Tf 40 243 Td () Tj ET
+BT /F1 9 Tf 40 230 Td (================================================================================) Tj ET
+BT /F1 9 Tf 40 217 Td (LIPID PROFILE \(CARDIOVASCULAR RISK PANEL\)) Tj ET
+BT /F1 9 Tf 40 204 Td (================================================================================) Tj ET
+BT /F1 9 Tf 40 191 Td (Test Description                 Observed Value   Units      Biological Reference Interval) Tj ET
+BT /F1 9 Tf 40 178 Td (--------------------------------------------------------------------------------) Tj ET
+BT /F1 9 Tf 40 165 Td (6. Total Cholesterol             238.0            mg/dL      125.0 - 200.0   [ALERT: HIGH]) Tj ET
+BT /F1 9 Tf 40 152 Td (7. Serum Triglycerides           192.0            mg/dL      50.0 - 150.0    [ALERT: HIGH]) Tj ET
+BT /F1 9 Tf 40 139 Td (8. LDL \(Bad Cholesterol\)         148.0            mg/dL      50.0 - 100.0    [ALERT: HIGH]) Tj ET
+BT /F1 9 Tf 40 126 Td (9. HDL \(Good Cholesterol\)        36.0             mg/dL      40.0 - 80.0     [ALERT: LOW]) Tj ET
+BT /F1 9 Tf 40 113 Td () Tj ET
+BT /F1 9 Tf 40 100 Td (================================================================================) Tj ET
+BT /F1 9 Tf 40 87 Td (RENAL \(KIDNEY\) FUNCTION TESTS) Tj ET
+BT /F1 9 Tf 40 74 Td (================================================================================) Tj ET
+BT /F1 9 Tf 40 61 Td (Test Description                 Observed Value   Units      Biological Reference Interval) Tj ET
+BT /F1 9 Tf 40 48 Td (--------------------------------------------------------------------------------) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000242 00000 n 
+0000005097 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+5162
+%%EOF
