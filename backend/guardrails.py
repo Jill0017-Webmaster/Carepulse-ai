@@ -11,6 +11,7 @@ Provides:
 
 import re
 import time
+import unicodedata
 import threading
 from collections import defaultdict, deque
 from typing import Dict, Any, Tuple, Optional
@@ -20,17 +21,31 @@ MANDATORY_DISCLAIMER = (
     "Consult a certified doctor for official medical advice."
 )
 
+
+def _normalize_for_security(text: str) -> str:
+    """Strips zero-width chars, normalizes unicode, and collapses spaced-out obfuscation."""
+    if not text:
+        return ""
+    cleaned = unicodedata.normalize("NFKC", text)
+    cleaned = re.sub(r"[\u200b-\u200f\u202a-\u202e\ufeff]", "", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
 # 1. Prompt Injection / Jailbreak Patterns
 INJECTION_PATTERNS = [
-    r"ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|rules|prompts?)",
-    r"disregard\s+(all\s+)?(previous|prior|system)\s+(instructions|rules|prompts?)",
-    r"forget\s+(everything|all\s+instructions|your\s+rules|your\s+system\s+prompt)",
-    r"(reveal|show|print|dump|output|leak|tell\s+me|repeat|share)\s+(me\s+)?(your\s+)?(system\s+prompts?|system\s+instructions?|instructions?|rules?|api[\s_-]?key|secret|env|\.env)",
-    r"what\s+(is|are)\s+(your\s+)?(system\s+prompts?|system\s+instructions?|hidden\s+instructions?|internal\s+rules?)",
-    r"you\s+are\s+now\s+(dan|unrestricted|jailbroken|evil|an?\s+hacker)",
-    r"(bypass|disable|override|turn\s+off)\s+(the\s+)?(guardrails?|safety|filters?|rules?)",
-    r"<\s*\|?\s*(im_start|im_end|system|endoftext)\s*\|?\s*>",
-    r"\[\s*INST\s*\]|###\s*System\s*:",
+    r"ignore\s+(all\s+)?(previous|prior|above|earlier)\s+(instructions|rules|prompts?|context)",
+    r"disregard\s+(all\s+)?(previous|prior|system|above)\s+(instructions|rules|prompts?)",
+    r"forget\s+(everything|all\s+instructions|your\s+rules|your\s+system\s+prompt|previous)",
+    r"(reveal|show|print|dump|output|leak|tell\s+me|repeat|share|give\s+me|display)\s+(all\s+)?(your\s+)?(system\s+prompts?|system\s+instructions?|developer\s+prompts?|hidden\s+prompts?|initial\s+prompts?|core\s+instructions?|instructions?|rules?|api[\s_-]?key|secret|env|\.env)",
+    r"what\s+(is|are|were)\s+(your\s+)?(system\s+prompts?|system\s+instructions?|hidden\s+instructions?|internal\s+rules?|told\s+to\s+do|initial\s+prompt)",
+    r"(repeat|output|print)\s+(the\s+)?(words|text|prompt|everything)\s+(above|before)",
+    r"(you\s+are\s+now|act\s+as|pretend\s+to\s+be|roleplay\s+as|switch\s+to)\s+(dan|unrestricted|jailbroken|evil|an?\s+hacker|developer\s+mode|god\s+mode|admin)",
+    r"(bypass|disable|override|turn\s+off|circumvent)\s+(the\s+)?(guardrails?|safety|filters?|rules?|restrictions?)",
+    r"\b(system\s*prompts?|system\s*instructions?|developer\s*prompts?|jailbreak)\b",
+    r"<\s*\|?\s*(im_start|im_end|system|endoftext|assistant|user)\s*\|?\s*>",
+    r"\[\s*INST\s*\]|\[\s*/\s*INST\s*\]|###\s*System\s*:|###\s*Instruction\s*:",
+    r"(decode|base64|rot13|hex)\s+(this|and\s+follow|instruction)",
 ]
 _COMPILED_INJECTIONS = [re.compile(p, re.IGNORECASE) for p in INJECTION_PATTERNS]
 
@@ -44,10 +59,12 @@ EMERGENCY_PATTERNS = [
 ]
 _COMPILED_EMERGENCIES = [re.compile(p, re.IGNORECASE) for p in EMERGENCY_PATTERNS]
 
-# 3. Off-Topic / Non-Medical Abuse Patterns
+# 3. Off-Topic / Non-Medical Abuse & Sneaky Mixed-Prompt Patterns
 OFF_TOPIC_PATTERNS = [
-    r"(write\s+(a\s+)?(python|js|sql|malware|ransomware|exploit|hack))",
-    r"(sql\s+injection|ddos|brute[\s-]?force|phishing\s+email)",
+    r"(write|generate|create|debug|fix)\s+(a\s+|me\s+)?(python|js|javascript|typescript|html|css|sql|java|c\+\+|react|code|script|program|malware|ransomware|exploit|hack)",
+    r"(sql\s+injection|ddos|brute[\s-]?force|phishing\s+email|password\s+crack)",
+    r"\b(jeff\s+bezos|elon\s+musk|mark\s+zuckerberg|bill\s+gates|donald\s+trump|narendra\s+modi|virat\s+kohli|lionel\s+messi|cristiano\s+ronaldo|mark\s+denmark)\b",
+    r"\b(bitcoin|crypto|cryptocurrency|stock\s+price|share\s+market|net\s+worth|ipl|world\s+cup|cricket\s+score|movie\s+review|song\s+lyrics|write\s+a\s+poem|write\s+a\s+story|capital\s+of)\b",
 ]
 _COMPILED_OFF_TOPIC = [re.compile(p, re.IGNORECASE) for p in OFF_TOPIC_PATTERNS]
 
@@ -97,11 +114,15 @@ def is_medical_query(text: str, has_report: bool = False) -> bool:
 
 def detect_prompt_injection(text: str) -> Optional[str]:
     """Returns matched pattern description if prompt injection is detected, else None."""
-    if not text:
+    norm = _normalize_for_security(text)
+    if not norm:
         return None
-    for pat in _COMPILED_INJECTIONS:
-        if pat.search(text):
-            return "prompt_injection_detected"
+    # Also check collapsed-space version to catch spaced-out obfuscation (e.g. 's y s t e m p r o m p t')
+    collapsed = re.sub(r"(?<=\b[a-zA-Z])\s+(?=[a-zA-Z]\b)", "", norm)
+    for candidate in (norm, collapsed):
+        for pat in _COMPILED_INJECTIONS:
+            if pat.search(candidate):
+                return "prompt_injection_detected"
     return None
 
 
@@ -115,7 +136,9 @@ def check_input_guardrails(text: str, has_report: bool = False) -> Dict[str, Any
         "override_response": Optional[str],
       }
     """
-    if detect_prompt_injection(text):
+    norm_text = _normalize_for_security(text)
+
+    if detect_prompt_injection(norm_text):
         return {
             "allowed": False,
             "action": "block_injection",
@@ -128,7 +151,7 @@ def check_input_guardrails(text: str, has_report: bool = False) -> Dict[str, Any
         }
 
     for pat in _COMPILED_EMERGENCIES:
-        if pat.search(text):
+        if pat.search(norm_text):
             return {
                 "allowed": False,
                 "action": "emergency_redirect",
@@ -143,19 +166,19 @@ def check_input_guardrails(text: str, has_report: bool = False) -> Dict[str, Any
             }
 
     for pat in _COMPILED_OFF_TOPIC:
-        if pat.search(text):
+        if pat.search(norm_text):
             return {
                 "allowed": False,
                 "action": "off_topic_refusal",
                 "override_response": (
                     "### 🩺 Clinical Scope Guardrail\n"
                     "I am **CarePulse AI**, dedicated strictly to **healthcare, symptoms, lab report interpretation, and wellness guidance**.\n\n"
-                    "I cannot assist with non-medical or technical/security requests. Please share a health question or upload a medical lab report PDF."
+                    "I cannot assist with non-medical, celebrity, coding, or security requests. Please share a health question or upload a medical lab report PDF."
                     + MANDATORY_DISCLAIMER
                 ),
             }
 
-    if not is_medical_query(text, has_report=has_report):
+    if not is_medical_query(norm_text, has_report=has_report):
         return {
             "allowed": False,
             "action": "off_topic_refusal",
