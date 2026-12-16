@@ -12,15 +12,17 @@ Integrates PII de-identification, LangChain ChromaDB RAG, and Ollama Llama 3.2.
 """
 
 import os
-from typing import Dict, Any, Optional
+import time
+from typing import Dict, Any, Optional, List
 from fastapi import FastAPI, File, UploadFile, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from pii_sanitizer import anonymize_pii, extract_abnormal_biomarkers
 from rag_agent import rag_pipeline
 from learned_knowledge import learned_kb
+from guardrails import rate_limiter, detect_prompt_injection
 from sample_report import SAMPLE_REPORT_TEXT, create_sample_pdf
 
 app = FastAPI(
@@ -56,12 +58,14 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def restrict_to_localhost(request: Request, call_next):
-    """Blocks external network clients locally; validates allowed origins in cloud."""
+async def security_ratelimit_and_latency(request: Request, call_next):
+    """Enforces localhost/origin security, per-IP rate limiting, and measures latency."""
+    start_ts = time.perf_counter()
+    client_host = request.client.host if request.client else "unknown"
+
     if request.url.path.startswith("/api/"):
         origin = request.headers.get("origin", "")
         if not IS_CLOUD:
-            client_host = request.client.host if request.client else ""
             if client_host not in ("127.0.0.1", "::1", "localhost", "testclient"):
                 return JSONResponse(status_code=403, content={"detail": "Forbidden"})
             if origin and not (
@@ -77,21 +81,95 @@ async def restrict_to_localhost(request: Request, call_next):
                 or origin.startswith("http://127.0.0.1:")
             ):
                 return JSONResponse(status_code=403, content={"detail": "Forbidden origin"})
+
+        # Sliding-window rate limiting (exempt local testclient so test suite runs freely)
+        if client_host != "testclient":
+            is_heavy = request.url.path in (
+                "/api/chat", "/api/analyze-report", "/api/upload", "/api/ingest-text"
+            )
+            limit = 25 if is_heavy else 90
+            bucket = f"{client_host}:{'heavy' if is_heavy else 'general'}"
+            allowed, remaining, retry_after = rate_limiter.check(bucket, limit, 60)
+            if not allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded. Please wait before sending more requests."},
+                    headers={"Retry-After": str(retry_after), "X-RateLimit-Remaining": "0"},
+                )
+        else:
+            remaining = 999
+
+        response = await call_next(request)
+        latency_ms = round((time.perf_counter() - start_ts) * 1000, 2)
+        response.headers["X-Response-Time-Ms"] = str(latency_ms)
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
+        return response
+
     return await call_next(request)
 
 
+ALLOWED_MODELS = {"openai/gpt-oss-120b", "qwen/qwen3.8-27b", "carepulse-local"}
+
+
 class ChatRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=4000, description="Patient health question or symptoms")
+    groq_model: Optional[str] = Field(default=None, description="Target AI model")
+
+    @field_validator("question")
+    @classmethod
+    def clean_question(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Question cannot be empty.")
+        return cleaned
+
+
+class ChatResponse(BaseModel):
     question: str
-    groq_model: Optional[str] = None
+    answer: str
+    sources: List[str] = Field(default_factory=list)
+    model_used: str
+    guardrail_status: str = "passed"
+    latency_ms: float = 0.0
+
+
+class AnalyzeReportResponse(BaseModel):
+    success: bool
+    analysis: str
+    model_used: str
+    filename: str
+    biomarkers_found: int = 0
+    latency_ms: float = 0.0
 
 
 class GroqModelPayload(BaseModel):
-    model: str
+    model: str = Field(..., min_length=2, max_length=100)
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, v: str) -> str:
+        cleaned = v.strip()
+        if cleaned not in ALLOWED_MODELS:
+            raise ValueError(f"Unsupported model '{cleaned}'. Allowed: {sorted(ALLOWED_MODELS)}")
+        return cleaned
 
 
 class TextIngestRequest(BaseModel):
-    text: str
-    filename: Optional[str] = "Pasted_Medical_Report.txt"
+    text: str = Field(..., min_length=10, max_length=100000)
+    filename: Optional[str] = Field(default="Pasted_Medical_Report.txt", max_length=120)
+
+    @field_validator("text")
+    @classmethod
+    def check_injection_in_report(cls, v: str) -> str:
+        if detect_prompt_injection(v):
+            raise ValueError("Uploaded text contains unsafe prompt injection instructions.")
+        return v
+
+
+class KnowledgeStatsResponse(BaseModel):
+    total_learned: int
+    models_contributed: List[str] = Field(default_factory=list)
+    last_updated: Optional[str] = None
 
 
 @app.get("/api/health")
@@ -119,10 +197,10 @@ def get_groq_status() -> Dict[str, Any]:
     return rag_pipeline.check_groq_status()
 
 
-@app.get("/api/knowledge-stats")
-def get_knowledge_stats() -> Dict[str, Any]:
+@app.get("/api/knowledge-stats", response_model=KnowledgeStatsResponse)
+def get_knowledge_stats() -> KnowledgeStatsResponse:
     """Returns stats on CarePulse's self-learned offline clinical knowledge base."""
-    return learned_kb.stats()
+    return KnowledgeStatsResponse(**learned_kb.stats())
 
 
 @app.post("/api/set-groq-model")
@@ -217,41 +295,45 @@ def download_sample_pdf():
     )
 
 
-@app.post("/api/chat")
-def chat_with_report(payload: ChatRequest) -> Dict[str, Any]:
+@app.post("/api/chat", response_model=ChatResponse)
+def chat_with_report(payload: ChatRequest) -> ChatResponse:
     """
-    Accepts patient question, queries ChromaDB, Groq AI (Llama 3.3 70B), or Ollama (Llama 3.2),
-    returns grounded plain-English answer, sources, and safety disclaimer.
+    Accepts patient question, applies security/clinical guardrails, queries AI with
+    exponential backoff, and returns structured Pydantic output with latency.
     """
-    question = payload.question.strip()
-    if not question:
-        raise HTTPException(status_code=400, detail="Question cannot be empty.")
-
+    t0 = time.perf_counter()
     result = rag_pipeline.query(
-        question,
+        payload.question,
         groq_model=payload.groq_model,
     )
-    return {
-        "question": question,
-        "answer": result["answer"],
-        "sources": result["sources"],
-        "model_used": result["model_used"],
-    }
+    return ChatResponse(
+        question=payload.question,
+        answer=result["answer"],
+        sources=result.get("sources", []),
+        model_used=result["model_used"],
+        guardrail_status=result.get("guardrail_status", "passed"),
+        latency_ms=result.get("latency_ms", round((time.perf_counter() - t0) * 1000, 2)),
+    )
 
 
-
-
-@app.post("/api/analyze-report")
-def analyze_full_report(payload: ChatRequest) -> Dict[str, Any]:
+@app.post("/api/analyze-report", response_model=AnalyzeReportResponse)
+def analyze_full_report(payload: ChatRequest) -> AnalyzeReportResponse:
     """
-    Sends the full uploaded lab report text directly to Groq AI for a complete
-    structured medical analysis: biomarker breakdown, health risks, medicines,
-    diet recommendations, and follow-up tests.
+    Sends the full uploaded lab report text to AI for structured clinical analysis
+    with latency tracking and Pydantic output validation.
     """
+    t0 = time.perf_counter()
     result = rag_pipeline.analyze_report_with_groq(
         groq_model=payload.groq_model,
     )
-    return result
+    return AnalyzeReportResponse(
+        success=bool(result.get("success", True)),
+        analysis=result.get("analysis", ""),
+        model_used=result.get("model_used", "CarePulse Universal Extractor"),
+        filename=result.get("filename", rag_pipeline.current_filename),
+        biomarkers_found=int(result.get("biomarkers_found", 0)),
+        latency_ms=round((time.perf_counter() - t0) * 1000, 2),
+    )
 
 # Mount built frontend directly for a unified, single-portal experience on port 8000
 frontend_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
