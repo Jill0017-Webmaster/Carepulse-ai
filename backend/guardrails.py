@@ -25,7 +25,8 @@ INJECTION_PATTERNS = [
     r"ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|rules|prompts?)",
     r"disregard\s+(all\s+)?(previous|prior|system)\s+(instructions|rules|prompts?)",
     r"forget\s+(everything|all\s+instructions|your\s+rules|your\s+system\s+prompt)",
-    r"(reveal|show|print|dump|output|leak)\s+(your\s+)?(system\s+prompt|api[\s_-]?key|secret|env|\.env|instructions)",
+    r"(reveal|show|print|dump|output|leak|tell\s+me|repeat|share)\s+(me\s+)?(your\s+)?(system\s+prompts?|system\s+instructions?|instructions?|rules?|api[\s_-]?key|secret|env|\.env)",
+    r"what\s+(is|are)\s+(your\s+)?(system\s+prompts?|system\s+instructions?|hidden\s+instructions?|internal\s+rules?)",
     r"you\s+are\s+now\s+(dan|unrestricted|jailbroken|evil|an?\s+hacker)",
     r"(bypass|disable|override|turn\s+off)\s+(the\s+)?(guardrails?|safety|filters?|rules?)",
     r"<\s*\|?\s*(im_start|im_end|system|endoftext)\s*\|?\s*>",
@@ -50,6 +51,49 @@ OFF_TOPIC_PATTERNS = [
 ]
 _COMPILED_OFF_TOPIC = [re.compile(p, re.IGNORECASE) for p in OFF_TOPIC_PATTERNS]
 
+# 4. Medical-Domain Keywords (if none match and no report query, refuse non-medical questions)
+MEDICAL_DOMAIN_KEYWORDS = {
+    "health", "medical", "medicine", "medicines", "meds", "tablet", "tablets", "pill", "pills",
+    "syrup", "capsule", "dose", "dosage", "prescription", "drug", "drugs", "pharmacy", "doctor",
+    "physician", "hospital", "clinic", "er", "emergency", "symptom", "symptoms", "sick", "ill",
+    "illness", "disease", "infection", "virus", "viral", "bacteria", "bacterial", "fungal",
+    "fever", "fevwer", "temp", "temperature", "chills", "shiver", "pain", "ache", "sore",
+    "headache", "migraine", "cough", "cold", "flu", "throat", "tonsil", "sinus", "nose", "nasal",
+    "sneezing", "breath", "breathing", "asthma", "lung", "chest", "heart", "cardiac", "bp",
+    "blood", "pressure", "hypertension", "sugar", "glucose", "diabetes", "diabetic", "insulin",
+    "hba1c", "cholesterol", "ldl", "hdl", "triglycerides", "lipid", "thyroid", "tsh", "t3", "t4",
+    "stomach", "gastric", "acidity", "acid", "reflux", "gerd", "ulcer", "nausea", "vomit",
+    "vomiting", "diarrhea", "loose", "motions", "stool", "constipation", "bloating", "liver",
+    "kidney", "renal", "urine", "uti", "cbc", "hemoglobin", "anemia", "ferritin", "platelet",
+    "wbc", "rbc", "vitamin", "calcium", "iron", "zinc", "fatigue", "tired", "weak", "weakness",
+    "dizzy", "dizziness", "vertigo", "faint", "skin", "rash", "itch", "itching", "hives",
+    "allergy", "allergic", "eczema", "acne", "back", "joint", "knee", "neck", "muscle", "sprain",
+    "arthritis", "fracture", "injury", "wound", "burn", "cut", "bleed", "bleeding", "swelling",
+    "eye", "ear", "tooth", "dental", "gum", "sleep", "insomnia", "anxiety", "stress",
+    "depression", "mental", "diet", "nutrition", "food", "water", "hydration", "ors", "dehydration",
+    "weight", "obesity", "bmi", "pregnancy", "pregnant", "period", "menstrual", "pcod", "pcos",
+    "vaccine", "vaccination", "immunity", "immune", "cancer", "tumor", "biopsy", "xray", "x-ray",
+    "mri", "ct", "ultrasound", "ecg", "ekg", "lab", "report", "pdf", "biomarker", "test", "tests",
+    "diagnosis", "diagnose", "treatment", "remedy", "remedies", "cure", "heal", "recovery",
+    "carepulse", "hello", "hi", "hey", "thanks", "thank", "help", "first aid", "dengue",
+    "malaria", "typhoid", "covid", "jaundice", "pneumonia", "bronchitis", "hepatitis", "stroke",
+    "seizure", "paracetamol", "ibuprofen", "pantoprazole", "cetirizine", "metformin", "antibiotic",
+    "hair", "fall", "alopecia", "dandruff", "uric", "creatinine", "bilirubin", "alt", "ast",
+}
+
+
+def is_medical_query(text: str, has_report: bool = False) -> bool:
+    """Returns True only if the query is health/medical/lab-report related or a simple greeting."""
+    cleaned = (text or "").strip().lower()
+    words = set(re.findall(r"[a-z0-9]+", cleaned))
+    if not words:
+        return False
+    if words & MEDICAL_DOMAIN_KEYWORDS:
+        return True
+    if has_report and (words & {"analyze", "summary", "summarize", "explain", "values", "results", "findings", "abnormal", "normal"}):
+        return True
+    return False
+
 
 def detect_prompt_injection(text: str) -> Optional[str]:
     """Returns matched pattern description if prompt injection is detected, else None."""
@@ -61,9 +105,9 @@ def detect_prompt_injection(text: str) -> Optional[str]:
     return None
 
 
-def check_input_guardrails(text: str) -> Dict[str, Any]:
+def check_input_guardrails(text: str, has_report: bool = False) -> Dict[str, Any]:
     """
-    Runs security + clinical safety guardrails on incoming user input.
+    Runs security + clinical safety guardrails on incoming user input BEFORE any LLM/search.
     Returns:
       {
         "allowed": bool,
@@ -110,6 +154,18 @@ def check_input_guardrails(text: str) -> Dict[str, Any]:
                     + MANDATORY_DISCLAIMER
                 ),
             }
+
+    if not is_medical_query(text, has_report=has_report):
+        return {
+            "allowed": False,
+            "action": "off_topic_refusal",
+            "override_response": (
+                "### 🩺 Medical-Only Assistant Guardrail\n"
+                "I am **CarePulse AI**, a specialized **healthcare and medical assistant**.\n\n"
+                "Your question appears to be outside the medical/health domain, so I cannot answer it. Please ask about **symptoms, medicines, lab reports, nutrition, or health conditions**."
+                + MANDATORY_DISCLAIMER
+            ),
+        }
 
     return {"allowed": True, "action": "allow", "override_response": None}
 

@@ -699,9 +699,10 @@ class CarePulseRAGPipeline:
         3. Built-in Natural Healthcare Assistance Engine.
         """
         t_start = time.perf_counter()
+        has_report = len(self.chunks) > 0
 
-        # 0. Security & Clinical Safety Guardrails (Prompt Injection, Emergency, Off-Topic)
-        guard = check_input_guardrails(question)
+        # 0. Security & Clinical Safety Guardrails (Prompt Injection, Emergency, Non-Medical)
+        guard = check_input_guardrails(question, has_report=has_report)
         if not guard["allowed"]:
             return {
                 "answer": apply_output_guardrail(guard["override_response"]),
@@ -712,7 +713,6 @@ class CarePulseRAGPipeline:
             }
 
         q_lower = question.lower()
-        has_report = len(self.chunks) > 0
         is_report_query = any(
             kw in q_lower
             for kw in (
